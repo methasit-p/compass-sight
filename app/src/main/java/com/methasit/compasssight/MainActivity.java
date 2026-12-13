@@ -4,6 +4,9 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.pm.PackageManager;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.util.SizeF;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -128,6 +131,26 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     private class Bridge {
+        /** Long-side field of view (degrees) of the first back camera, 0 if unknown. */
+        @JavascriptInterface
+        public double getFov() {
+            try {
+                CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE);
+                for (String id : cm.getCameraIdList()) {
+                    CameraCharacteristics ch = cm.getCameraCharacteristics(id);
+                    Integer facing = ch.get(CameraCharacteristics.LENS_FACING);
+                    if (facing == null || facing != CameraCharacteristics.LENS_FACING_BACK) continue;
+                    float[] fl = ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                    SizeF size = ch.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                    if (fl == null || fl.length == 0 || size == null || fl[0] <= 0) return 0;
+                    double longSide = Math.max(size.getWidth(), size.getHeight());
+                    return Math.toDegrees(2 * Math.atan(longSide / (2 * fl[0])));
+                }
+            } catch (Exception ignored) {
+            }
+            return 0;
+        }
+
         @JavascriptInterface
         public void start() {
             runOnUiThread(() -> {

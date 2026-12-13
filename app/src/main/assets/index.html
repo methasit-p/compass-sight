@@ -2,15 +2,16 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <title>กล้องเล็งวัดมุมทิศ</title>
+<meta name="claude:search" content="A camera sighting compass for Android phones. The rear camera fills the screen with a center sight line, a perspective path on the ground leading to the horizon, and a rotating half-circle compass dial at the bottom showing the bearing in degrees. People aim at a target, read or save the azimuth and elevation, and measure the angle between two targets.">
 <style>
-:root{--hud:#ffffff;--acc:#ffb020;--ok:#3ee07a;--bad:#ff5a4f;--panel:rgba(8,12,16,.78);--line:rgba(255,255,255,.18)}
+:root{--acc:#ff7a1a;--ok:#3ee07a;--bad:#ff5a4f;--line:rgba(255,255,255,.22)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#000;color:var(--hud);font:16px/1.4 system-ui,-apple-system,"Noto Sans Thai","Sarabun",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
-button{font:inherit;color:inherit;background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:12px;min-height:46px;padding:0 12px;cursor:pointer}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.4 system-ui,-apple-system,"Noto Sans Thai","Sarabun",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;background:rgba(0,0,0,.45);border:1px solid var(--line);border-radius:22px;min-height:44px;padding:0 12px;cursor:pointer;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 button:active{background:rgba(255,255,255,.25)}
 button.on{background:var(--acc);color:#111;border-color:var(--acc)}
 .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
@@ -20,90 +21,55 @@ button.on{background:var(--acc);color:#111;border-color:var(--acc)}
 <body>
 
 <style>
-#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#111}
-#tape{position:fixed;left:0;right:0;top:0;height:70px;width:100%;background:linear-gradient(rgba(0,0,0,.7),rgba(0,0,0,.35));padding-top:env(safe-area-inset-top)}
-#ptr{position:fixed;left:50%;top:58px;transform:translateX(-50%);width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:12px solid var(--acc)}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#1b1f24}
+#hud{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 </style>
 <video id="cam" playsinline muted autoplay></video>
-<canvas id="tape"></canvas>
-<div id="ptr"></div>
+<canvas id="hud"></canvas>
 
 <style>
-#ret{position:fixed;left:50%;top:44%;width:min(78vw,360px);height:min(78vw,360px);transform:translate(-50%,-50%);pointer-events:none}
-#ret svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 2px rgba(0,0,0,.9))}
-#hz{position:absolute;left:-12%;right:-12%;top:50%;height:0;border-top:2px dashed var(--bad);transform-origin:50% 50%}
-#hz.lvl{border-top-color:var(--ok)}
-#roll{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);font-size:13px;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:8px;white-space:nowrap}
-#warn{position:fixed;left:50%;top:84px;transform:translateX(-50%);max-width:92vw;background:rgba(200,40,30,.9);color:#fff;padding:6px 12px;border-radius:10px;font-size:14px;text-align:center;display:none}
-#holdTag{position:fixed;left:12px;top:84px;background:var(--acc);color:#111;font-weight:700;padding:4px 10px;border-radius:8px;display:none}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top)) 8px 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#top button{padding:0 4px;font-size:15px}
+#info{position:fixed;left:8px;right:8px;top:calc(60px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#info>*{pointer-events:auto}
+#warn{background:rgba(200,40,30,.9);padding:6px 12px;border-radius:10px;font-size:14px;text-align:center;display:none}
+#holdTag{background:var(--acc);color:#111;font-weight:700;padding:3px 12px;border-radius:8px;display:none}
+#ab{font-size:14px;background:rgba(0,0,0,.6);border:1px solid rgba(255,122,26,.6);border-radius:12px;padding:6px 10px;display:none;max-width:100%;text-align:center}
+#ab b{color:var(--acc)}
+#toast{position:fixed;left:50%;top:40%;transform:translateX(-50%);background:#fff;color:#111;padding:8px 16px;border-radius:20px;font-size:15px;display:none;z-index:30}
 </style>
-<div id="ret">
-  <div id="hz"></div>
-  <svg viewBox="-100 -100 200 200">
-    <circle r="62" fill="none" stroke="#fff" stroke-width="1.4"/>
-    <circle r="1.8" fill="#ff3b30"/>
-    <g stroke="#fff" stroke-width="1.6">
-      <line x1="-100" y1="0" x2="-8" y2="0"/><line x1="8" y1="0" x2="100" y2="0"/>
-      <line x1="0" y1="-100" x2="0" y2="-8"/><line x1="0" y1="8" x2="0" y2="100"/>
-    </g>
-    <g id="ticks" stroke="#fff" stroke-width="1"></g>
-  </svg>
-  <div id="roll" class="num">เอียงข้าง 0.0°</div>
+<div id="top">
+  <button id="bA">จุด A</button>
+  <button id="bB">จุด B</button>
+  <button id="bHold">หยุดค่า</button>
+  <button id="bSave">บันทึก</button>
+  <button id="bMenu">เมนู</button>
 </div>
-<div id="warn"></div>
-<div id="holdTag">หยุดค่า</div>
+<div id="info">
+  <div id="holdTag">หยุดค่าไว้</div>
+  <div id="warn"></div>
+  <div id="ab"></div>
+</div>
+<div id="toast"></div>
 
 <style>
-#zoomBox{position:fixed;right:6px;top:30%;height:34%;width:40px;display:none;flex-direction:column;align-items:center;gap:6px;background:rgba(0,0,0,.45);border-radius:20px;padding:8px 0}
+#zoomBox{position:fixed;right:6px;top:22%;height:30%;width:40px;display:none;flex-direction:column;align-items:center;gap:6px;background:rgba(0,0,0,.45);border-radius:20px;padding:8px 0}
 #zoom{writing-mode:vertical-lr;direction:rtl;flex:1;width:28px;accent-color:var(--acc)}
 #zoomVal{font-size:12px}
 </style>
 <div id="zoomBox"><span>+</span><input id="zoom" type="range" min="1" max="1" step="0.1" value="1" aria-label="ซูม"><span id="zoomVal" class="num">1×</span></div>
 
 <style>
-#panel{position:fixed;left:0;right:0;bottom:0;background:var(--panel);padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-#big{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-#az{font-size:clamp(44px,15vw,64px);font-weight:700;line-height:1;letter-spacing:-.02em;color:var(--acc)}
-#card{text-align:right;line-height:1.2}
-#card b{font-size:24px;display:block}
-#card span{font-size:14px;opacity:.85}
-#stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0;font-size:13px}
-#stats div{background:rgba(255,255,255,.07);border-radius:10px;padding:5px 8px}
-#stats b{display:block;font-size:18px}
-#ab{font-size:14px;background:rgba(255,176,32,.14);border:1px solid rgba(255,176,32,.45);border-radius:10px;padding:6px 10px;margin-bottom:8px;display:none}
-#ab b{color:var(--acc)}
-#btns{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-#btns button{padding:0 4px;font-size:15px}
-</style>
-<div id="panel">
-  <div id="big">
-    <div id="az" class="num">---.-°</div>
-    <div id="card"><b>--</b><span>รอเซนเซอร์</span></div>
-  </div>
-  <div id="stats">
-    <div>มุมเงย/กด<b id="el" class="num">--</b></div>
-    <div>ทิศกลับ<b id="back" class="num">--</b></div>
-    <div><span id="refLbl">อ้างอิง</span><b id="ref">แม่เหล็ก</b></div>
-  </div>
-  <div id="ab"></div>
-  <div id="btns">
-    <button id="bA">จุด A</button>
-    <button id="bB">จุด B</button>
-    <button id="bHold">หยุดค่า</button>
-    <button id="bSave">บันทึก</button>
-    <button id="bMenu">เมนู</button>
-  </div>
-</div>
-
-<style>
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;z-index:20}
 .sheet.open{display:flex}
-.sheet>div{width:100%;max-height:82vh;overflow:auto;background:#12171d;border-radius:18px 18px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom))}
+.sheet>div{width:100%;max-height:84vh;overflow:auto;background:#14171b;border-radius:18px 18px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom))}
 .sheet h2{margin:0 0 10px;font-size:20px}
 .sheet h3{margin:16px 0 6px;font-size:16px;color:var(--acc)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .row label{flex:1 1 150px}
-.row input[type=number],.rec input{font:inherit;font-size:16px;background:#0b0f13;color:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;width:120px}
+.row input[type=number],.rec input{font:inherit;font-size:16px;background:#0b0e11;color:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;width:120px}
+.sheet button{border-radius:12px;background:rgba(255,255,255,.08)}
+.sheet button.on{background:var(--acc);color:#111}
 .seg button{min-width:76px}
 .note{font-size:14px;opacity:.8;margin:6px 0}
 .rec{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -111,7 +77,6 @@ button.on{background:var(--acc);color:#111;border-color:var(--acc)}
 .rec .t{font-size:12px;opacity:.7}
 .rec input{width:100%;grid-column:1/-1}
 .rec button{min-height:40px}
-#toast{position:fixed;left:50%;top:120px;transform:translateX(-50%);background:#fff;color:#111;padding:8px 16px;border-radius:20px;font-size:15px;display:none;z-index:30}
 </style>
 <div class="sheet" id="menu"><div>
   <h2>บันทึกและตั้งค่า</h2>
@@ -126,50 +91,54 @@ button.on{background:var(--acc);color:#111;border-color:var(--acc)}
   <div class="row"><label for="decl">ค่าเดคลิเนชัน (องศา, ตะวันออก = บวก, ตะวันตก = ลบ) ใส่ 0 = ใช้เหนือแม่เหล็ก</label><input id="decl" type="number" step="0.1" inputmode="decimal"></div>
   <p class="note">ค่าเดคลิเนชันของพื้นที่หาได้จากเว็บ NOAA Magnetic Field Calculator</p>
 
+  <h3>เส้นนำสายตา</h3>
+  <div class="row seg"><button id="gOn">แสดงทางเดิน</button><button id="gOff">ซ่อน</button></div>
+  <div class="row"><label for="camH">ความสูงกล้องจากพื้น (เมตร)</label><input id="camH" type="number" step="0.1" min="0.2" inputmode="decimal"></div>
+  <div class="row"><label for="fov">มุมรับภาพกล้อง ด้านยาว (องศา) เว้นว่าง = อัตโนมัติ</label><input id="fov" type="number" step="1" min="20" max="120" inputmode="decimal"></div>
+  <p class="note" id="fovNote"></p>
+  <p class="note">ถ้าเงยหรือก้มกล้องแล้วจุดบรรจบของเส้นไม่อยู่บนขอบฟ้าจริง ให้ปรับมุมรับภาพทีละ 2–3 องศาจนตรง</p>
+
   <h3>ความนิ่งของตัวเลข</h3>
   <div class="row seg"><button data-s="0.35">ไว</button><button data-s="0.15">ปกติ</button><button data-s="0.06">นิ่งมาก</button></div>
 
   <h3>วิธีใช้ให้แม่น</h3>
-  <p class="note">1. ถือโทรศัพท์ตั้งตรง หันกล้องหลังไปที่เป้า ให้จุดแดงกลางเป้าเล็งทับเป้าหมาย<br>
-  2. ให้เส้นประกลายเป็นสีเขียว (เครื่องไม่เอียงข้าง) แล้วกด “หยุดค่า” หรือ “บันทึก”<br>
+  <p class="note">1. ถือโทรศัพท์ตั้งตรง หันกล้องหลังไปที่เป้า ให้เป้าหมายอยู่บนเส้นกลางจอ ตรงจุดสีส้ม<br>
+  2. ให้เส้นขอบฟ้าเป็นสีเขียว (เครื่องไม่เอียงข้าง) แล้วกด “หยุดค่า” หรือ “บันทึก”<br>
   3. ถ้าค่าเพี้ยนหรือกระโดด ให้คาลิเบรตเข็มทิศ: หมุนโทรศัพท์เป็นรูปเลข 8 ในอากาศ 3–4 รอบ<br>
   4. อยู่ห่างโลหะ รถยนต์ ลำโพง และเคสแม่เหล็ก อย่างน้อย 1 เมตร<br>
-  5. วัดมุมระหว่างสองเป้า: เล็งเป้าแรกกด “จุด A” เล็งเป้าที่สองกด “จุด B”<br>
+  5. วัดมุมระหว่างสองเป้า: เล็งเป้าแรกกด “จุด A” เล็งเป้าที่สองกด “จุด B” แตะกล่องผลเพื่อล้าง<br>
   เข็มทิศในมือถือโดยทั่วไปคลาดเคลื่อนราว ±2–5° เหมาะกับงานสำรวจคร่าว ๆ ไม่ใช่งานรังวัดที่ต้องการความแม่นยำสูง</p>
   <div class="row"><button id="bClose" style="flex:1">ปิด</button></div>
 </div></div>
-<div id="toast"></div>
 
 <style>
-#start{position:fixed;inset:0;z-index:40;background:#0b0f13;display:flex;flex-direction:column;justify-content:center;padding:24px;gap:14px}
+#start{position:fixed;inset:0;z-index:40;background:#0d1013;display:flex;flex-direction:column;justify-content:center;padding:24px;gap:14px}
 #start h1{font-size:34px;line-height:1.1;margin:0}
 #start p{margin:0;opacity:.85}
-#start svg{width:130px;height:130px;align-self:center}
-#bStart{background:var(--acc);color:#111;border:0;font-size:20px;font-weight:700;min-height:58px}
-#startErr{color:var(--bad);font-size:15px}
+#start svg{width:150px;height:96px;align-self:center}
+#bStart{background:var(--acc);color:#111;border:0;border-radius:14px;font-size:20px;font-weight:700;min-height:58px}
 </style>
 <div id="start">
-  <svg viewBox="-60 -60 120 120"><circle r="54" fill="none" stroke="#ffb020" stroke-width="4"/><circle r="40" fill="none" stroke="#fff" stroke-width="1.5" opacity=".5"/><line x1="-60" y1="0" x2="-14" y2="0" stroke="#fff" stroke-width="3"/><line x1="14" y1="0" x2="60" y2="0" stroke="#fff" stroke-width="3"/><line x1="0" y1="-60" x2="0" y2="-14" stroke="#fff" stroke-width="3"/><line x1="0" y1="14" x2="0" y2="60" stroke="#fff" stroke-width="3"/><circle r="4" fill="#ff3b30"/><text y="-26" text-anchor="middle" fill="#ffb020" font-size="14" font-weight="700" font-family="sans-serif">N</text></svg>
+  <svg viewBox="-80 -70 160 100"><path d="M-70 25 A70 70 0 0 1 70 25" fill="none" stroke="#ff7a1a" stroke-width="6"/><path d="M-48 25 A48 48 0 0 1 48 25" fill="#1d2126" stroke="#fff" stroke-width="1.5" opacity=".9"/><line x1="0" y1="-68" x2="0" y2="25" stroke="#fff" stroke-width="2.5"/><path d="M0 -44 L-7 -30 L7 -30 Z" fill="#ff7a1a"/><text y="14" text-anchor="middle" fill="#fff" font-size="20" font-weight="700" font-family="sans-serif">132°</text></svg>
   <h1>กล้องเล็ง<br>วัดมุมทิศ</h1>
   <p>เล็งเป้าผ่านกล้องหลัง แล้วอ่านมุมทิศ (อะซิมุท) มุมเงย-กด และมุมระหว่างสองเป้า</p>
   <p>แอปจะขอสิทธิ์ใช้กล้องและเซนเซอร์ทิศทาง กรุณากด “อนุญาต”</p>
   <button id="bStart">เริ่มเล็ง</button>
-  <div id="startErr"></div>
 </div>
 
 <script>
 {
 const $ = id => document.getElementById(id);
 const D = Math.PI / 180;
-const st = { unit: 'deg', decl: 0, k: 0.15, recs: [] };
-try { const s = JSON.parse(localStorage.getItem('cs-set') || '{}'); if (s.unit) st.unit = s.unit; if (typeof s.decl === 'number') st.decl = s.decl; if (s.k) st.k = s.k; } catch (e) {}
+const st = { unit: 'deg', decl: 0, k: 0.15, guide: true, camH: 1.5, fov: 0, recs: [] };
+try { const s = JSON.parse(localStorage.getItem('cs-set') || '{}'); for (const key in s) if (key in st && key !== 'recs') st[key] = s[key]; } catch (e) {}
 try { st.recs = JSON.parse(localStorage.getItem('cs-recs') || '[]'); } catch (e) {}
-const saveSet = () => { try { localStorage.setItem('cs-set', JSON.stringify({ unit: st.unit, decl: st.decl, k: st.k })); } catch (e) {} };
+const saveSet = () => { try { localStorage.setItem('cs-set', JSON.stringify({ unit: st.unit, decl: st.decl, k: st.k, guide: st.guide, camH: st.camH, fov: st.fov })); } catch (e) {} };
 const saveRecs = () => { try { localStorage.setItem('cs-recs', JSON.stringify(st.recs)); } catch (e) {} };
 
 // ---------- orientation math ----------
 // World frame: x = East, y = North, z = Up. Device frame (W3C): x right, y top, z out of screen.
-let F = null, SX = null;   // smoothed: back-camera direction, screen-horizontal axis (world frame)
+let F = null, SX = null, SY = null; // smoothed world vectors: camera forward, screen right, screen up
 let haveSensor = false, lastEvt = 0, hold = false, held = null;
 
 function screenAngle() {
@@ -183,7 +152,7 @@ function fromEuler(a, b, g) {
     [cG * sA + cA * sB * sG, cA * cB, sA * sG - cA * cG * sB],
     [-cB * sG, sB, cB * cG]
   ];
-  return mul => [R[0][0] * mul[0] + R[0][1] * mul[1] + R[0][2] * mul[2], R[1][0] * mul[0] + R[1][1] * mul[1] + R[1][2] * mul[2], R[2][0] * mul[0] + R[2][1] * mul[1] + R[2][2] * mul[2]];
+  return v => [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2], R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2], R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
 }
 function fromQuat(q) {
   const x = q[0], y = q[1], z = q[2], w = q[3];
@@ -193,16 +162,15 @@ function fromQuat(q) {
   };
 }
 const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const lerp = (a, b, k) => norm([a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1]), a[2] + k * (b[2] - a[2])]);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 function feed(rot) {
   const t = screenAngle() * D;
   const f = norm(rot([0, 0, -1]));
   const sx = norm(rot([Math.cos(t), Math.sin(t), 0]));
-  if (!F) { F = f; SX = sx; }
-  else {
-    const k = st.k;
-    F = norm([F[0] + k * (f[0] - F[0]), F[1] + k * (f[1] - F[1]), F[2] + k * (f[2] - F[2])]);
-    SX = norm([SX[0] + k * (sx[0] - SX[0]), SX[1] + k * (sx[1] - SX[1]), SX[2] + k * (sx[2] - SX[2])]);
-  }
+  const sy = norm(rot([-Math.sin(t), Math.cos(t), 0]));
+  if (!F) { F = f; SX = sx; SY = sy; }
+  else { F = lerp(F, f, st.k); SX = lerp(SX, sx, st.k); SY = lerp(SY, sy, st.k); }
   haveSensor = true; lastEvt = Date.now();
 }
 const wrap = a => ((a % 360) + 360) % 360;
@@ -216,6 +184,8 @@ let nativeAcc = 3;
 window.__nq = (x, y, z, w) => feed(fromQuat([x, y, z, w]));
 window.__nacc = a => { nativeAcc = a; };
 const isApp = typeof window.CSNative !== 'undefined';
+let autoFov = 0;
+if (isApp) { try { autoFov = +window.CSNative.getFov() || 0; } catch (e) {} }
 
 function startSensors() {
   let mode = '';
@@ -244,7 +214,7 @@ function startSensors() {
 }
 
 // ---------- camera ----------
-let track = null;
+let track = null, zoomNow = 1;
 async function startCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     showWarn('เปิดกล้องไม่ได้: ต้องเปิดหน้านี้ผ่าน https:// หรือ file:// ใน Chrome');
@@ -256,7 +226,7 @@ async function startCamera() {
     track = s.getVideoTracks()[0];
     setTimeout(setupZoom, 600);
   } catch (e) {
-    showWarn(e && e.name === 'NotAllowedError' ? 'ไม่ได้รับอนุญาตให้ใช้กล้อง — เปิดสิทธิ์กล้องในการตั้งค่าเว็บไซต์ของ Chrome' : 'เปิดกล้องไม่ได้ (' + (e && e.name ? e.name : 'error') + ')');
+    showWarn(e && e.name === 'NotAllowedError' ? 'ไม่ได้รับอนุญาตให้ใช้กล้อง — เปิดสิทธิ์กล้องในการตั้งค่า' : 'เปิดกล้องไม่ได้ (' + (e && e.name ? e.name : 'error') + ')');
   }
 }
 function setupZoom() {
@@ -267,56 +237,161 @@ function setupZoom() {
   z.min = c.zoom.min; z.max = Math.min(c.zoom.max, 10); z.step = c.zoom.step || 0.1; z.value = c.zoom.min;
   $('zoomBox').style.display = 'flex';
   z.addEventListener('input', () => {
-    track.applyConstraints({ advanced: [{ zoom: +z.value }] }).catch(() => {});
-    $('zoomVal').textContent = (+z.value).toFixed(1) + '×';
+    zoomNow = +z.value;
+    track.applyConstraints({ advanced: [{ zoom: zoomNow }] }).catch(() => {});
+    $('zoomVal').textContent = zoomNow.toFixed(1) + '×';
   });
 }
 
 // ---------- formatting ----------
 const C16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const TH8 = ['เหนือ', 'ตะวันออกเฉียงเหนือ', 'ตะวันออก', 'ตะวันออกเฉียงใต้', 'ใต้', 'ตะวันตกเฉียงใต้', 'ตะวันตก', 'ตะวันตกเฉียงเหนือ'];
-const fmtAz = a => st.unit === 'mil' ? String(Math.round(wrap(a) * 6400 / 360) % 6400).padStart(4, '0') + ' mil' : (Math.round(wrap(a) * 10) % 3600 / 10).toFixed(1).padStart(5, '0') + '°';
+const fmtAz = a => st.unit === 'mil' ? String(Math.round(wrap(a) * 6400 / 360) % 6400).padStart(4, '0') + ' mil' : (Math.round(wrap(a) * 10) % 3600 / 10).toFixed(1) + '°';
 const fmtAng = (a, sign) => {
   const v = st.unit === 'mil' ? Math.round(a * 6400 / 360) : Math.round(a * 10) / 10;
-  const s = (sign && v > 0 ? '+' : '') + (v === 0 ? 0 : v);
-  return st.unit === 'mil' ? s + ' mil' : (v === 0 ? '0.0' : (sign && v > 0 ? '+' : '') + v.toFixed(1)) + '°';
+  const p = sign && v > 0 ? '+' : '';
+  if (st.unit === 'mil') return p + (v === 0 ? 0 : v) + ' mil';
+  return (v === 0 ? '0.0' : p + v.toFixed(1)) + '°';
 };
 
-// ---------- compass tape ----------
-const cv = $('tape'), cx = cv.getContext('2d');
-function drawTape(az) {
-  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
-  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
-  cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, w, h);
-  if (az == null) return;
-  const ppd = Math.max(4, w / 90), half = w / 2 / ppd + 5, top = h - 66;
-  cx.textAlign = 'center'; cx.lineWidth = 1.5;
-  for (let d = Math.floor(az - half); d <= az + half; d++) {
-    const dd = wrap(d), x = w / 2 + (d - az) * ppd;
-    if (dd % 5) continue;
-    const major = dd % 45 === 0, mid = dd % 15 === 0;
-    cx.strokeStyle = major ? '#ffb020' : '#fff';
-    cx.beginPath(); cx.moveTo(x, top + 54); cx.lineTo(x, top + (major ? 30 : mid ? 38 : 46)); cx.stroke();
-    if (major || mid) {
-      cx.fillStyle = major ? '#ffb020' : '#fff';
-      cx.font = (major ? '700 17px ' : '13px ') + 'system-ui,sans-serif';
-      cx.fillText(major ? C16[dd / 22.5] : String(dd), x, top + 24);
-    }
-  }
+const fmtRoll = a => { const v = Math.round(a * 10) / 10; return (v > 0 ? '+' : '') + (v === 0 ? '0.0' : v.toFixed(1)) + '°'; };
+
+// ---------- HUD canvas ----------
+const cv = $('hud'), cx = cv.getContext('2d'), vid = $('cam');
+let W = 0, H = 0;
+function sizeHud() {
+  const dpr = window.devicePixelRatio || 1;
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', sizeHud);
+sizeHud();
+
+function focalPx() {
+  const fovLong = (st.fov > 0 ? st.fov : (autoFov || 66)) * D;
+  const vw = vid.videoWidth || W, vh = vid.videoHeight || H;
+  const fv = (Math.max(vw, vh) / 2) / Math.tan(fovLong / 2);
+  return fv * Math.max(W / vw, H / vh) * zoomNow;
+}
+function makeProj(f) {
+  const cxp = W / 2, cyp = H / 2;
+  return v => {
+    const zc = dot(v, F);
+    if (zc < 0.02) return null;
+    return [cxp + f * dot(v, SX) / zc, cyp - f * dot(v, SY) / zc];
+  };
+}
+function poly(pts) {
+  let started = false;
+  cx.beginPath();
+  for (const p of pts) { if (!p) { started = false; continue; } if (!started) { cx.moveTo(p[0], p[1]); started = true; } else cx.lineTo(p[0], p[1]); }
+  cx.stroke();
 }
 
-// ---------- reticle ticks (every 10 units) ----------
-(function () {
-  let s = '';
-  for (let i = -9; i <= 9; i++) { if (!i) continue; const l = i % 5 ? 4 : 8; s += '<line x1="' + i * 10 + '" y1="' + -l + '" x2="' + i * 10 + '" y2="' + l + '"/><line y1="' + i * 10 + '" x1="' + -l + '" y2="' + i * 10 + '" x2="' + l + '"/>'; }
-  $('ticks').innerHTML = s;
-})();
+function drawGuides(r) {
+  const f = focalPx(), P = makeProj(f);
+  const hl = Math.hypot(F[0], F[1]);
+  cx.save();
+  cx.shadowColor = 'rgba(0,0,0,.7)'; cx.shadowBlur = 3;
+  if (hl > 0.05) {
+    const h = [F[0] / hl, F[1] / hl, 0], rt = [h[1], -h[0], 0];
+    const g = (s, lat) => [h[0] * s + rt[0] * lat, h[1] * s + rt[1] * lat, -st.camH];
+    // ground path tiles
+    if (st.guide) {
+      cx.fillStyle = 'rgba(255,255,255,.26)';
+      for (let s = 1, len = 0.8; s < 120; s += len * 1.3, len *= 1.06) {
+        const q = [g(s, -0.35), g(s, 0.35), g(s + len, 0.35), g(s + len, -0.35)].map(P);
+        if (q.some(p => !p)) continue;
+        cx.beginPath(); cx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) cx.lineTo(q[i][0], q[i][1]); cx.closePath(); cx.fill();
+      }
+      // side lines converging to the vanishing point
+      cx.strokeStyle = 'rgba(255,255,255,.9)'; cx.lineWidth = 1.6;
+      for (const lat of [-2.2, 2.2]) {
+        const pts = []; for (let s = 0.3; s < 4000; s *= 1.25) pts.push(P(g(s, lat)));
+        poly(pts);
+      }
+    }
+    // horizon through the vanishing point
+    const lvl = Math.abs(r.roll) < 1;
+    cx.strokeStyle = lvl ? 'rgba(62,224,122,.9)' : 'rgba(255,90,79,.85)'; cx.lineWidth = 1.5; cx.setLineDash([10, 8]);
+    const hz = []; for (let d = -80; d <= 80; d += 5) { const a = d * D; hz.push(P([h[0] * Math.cos(a) + rt[0] * Math.sin(a), h[1] * Math.cos(a) + rt[1] * Math.sin(a), 0])); }
+    poly(hz); cx.setLineDash([]);
+    // vertical sight plane: ground -> horizon -> sky through the heading
+    cx.strokeStyle = '#fff'; cx.lineWidth = 2;
+    const vl = []; for (let d = -88; d <= 88; d += 4) { const a = d * D; vl.push(P([h[0] * Math.cos(a), h[1] * Math.cos(a), Math.sin(a)])); }
+    poly(vl);
+    const vp = P(h);
+    if (vp) { cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(vp[0], vp[1], 3, 0, 7); cx.fill(); }
+  }
+  // aim point (screen centre = optical axis)
+  cx.strokeStyle = '#ff7a1a'; cx.fillStyle = '#ff7a1a'; cx.lineWidth = 2.5;
+  cx.beginPath(); cx.moveTo(W / 2 - 16, H / 2); cx.lineTo(W / 2 - 5, H / 2); cx.moveTo(W / 2 + 5, H / 2); cx.lineTo(W / 2 + 16, H / 2); cx.stroke();
+  cx.beginPath(); cx.arc(W / 2, H / 2, 2.5, 0, 7); cx.fill();
+  cx.restore();
+}
+
+function drawDial(r) {
+  const R = Math.min(W * 0.47, H * 0.36, 330), ox = W / 2, oy = H - 6;
+  const ring = R * 0.3, inner = R - ring;
+  cx.save();
+  // ring body
+  const gr = cx.createRadialGradient(ox, oy, inner, ox, oy, R);
+  gr.addColorStop(0, '#2b2f34'); gr.addColorStop(0.6, '#3a3f45'); gr.addColorStop(1, '#24272b');
+  cx.fillStyle = gr; cx.globalAlpha = 1;
+  cx.beginPath(); cx.arc(ox, oy, R, Math.PI, 0); cx.arc(ox, oy, inner, 0, Math.PI, true); cx.closePath(); cx.fill();
+  cx.globalAlpha = 1;
+  cx.strokeStyle = 'rgba(255,255,255,.55)'; cx.lineWidth = 1.5;
+  cx.beginPath(); cx.arc(ox, oy, R - 0.75, Math.PI, 0); cx.stroke();
+  cx.beginPath(); cx.arc(ox, oy, inner, Math.PI, 0); cx.stroke();
+  // inner disc
+  const ig = cx.createLinearGradient(0, oy - inner, 0, oy);
+  ig.addColorStop(0, '#0b0d0f'); ig.addColorStop(1, '#000');
+  cx.fillStyle = ig; cx.beginPath(); cx.arc(ox, oy, inner - 1, Math.PI, 0); cx.closePath(); cx.fill();
+
+  if (r) {
+    const az = r.az;
+    cx.lineCap = 'round';
+    for (let d = Math.ceil(az - 100); d <= az + 100; d++) {
+      const b = wrap(d), th = (d - az) * D, s = Math.sin(th), c = Math.cos(th);
+      if (c < -0.2) continue;
+      const len = b % 10 === 0 ? ring * 0.34 : b % 5 === 0 ? ring * 0.24 : ring * 0.13;
+      cx.strokeStyle = b % 90 === 0 ? '#ff7a1a' : '#e9ecef'; cx.lineWidth = b % 10 === 0 ? 2 : 1.1;
+      cx.beginPath(); cx.moveTo(ox + s * (R - 3), oy - c * (R - 3)); cx.lineTo(ox + s * (R - 3 - len), oy - c * (R - 3 - len)); cx.stroke();
+      if (b % 10 === 0 && c > -0.1) {
+        cx.save(); cx.translate(ox + s * (R - ring * 0.52), oy - c * (R - ring * 0.52)); cx.rotate(th);
+        cx.fillStyle = '#fff'; cx.font = '600 ' + Math.round(ring * 0.2) + 'px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+        cx.fillText(String(b), 0, 0); cx.restore();
+      }
+      if (b % 45 === 0 && c > -0.1) {
+        const main = b % 90 === 0;
+        cx.save(); cx.translate(ox + s * (R - ring * 0.83), oy - c * (R - ring * 0.83)); cx.rotate(th);
+        cx.fillStyle = b === 0 ? '#ff7a1a' : '#fff'; cx.font = '800 ' + Math.round(ring * (main ? 0.3 : 0.19)) + 'px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+        cx.fillText(C16[b / 22.5], 0, 0); cx.restore();
+      }
+    }
+    // pointer
+    cx.fillStyle = '#ff7a1a';
+    const pt = oy - inner + 4;
+    cx.beginPath(); cx.moveTo(ox, pt); cx.lineTo(ox - inner * 0.08, pt + inner * 0.16); cx.lineTo(ox + inner * 0.08, pt + inner * 0.16); cx.closePath(); cx.fill();
+    // readout
+    cx.textAlign = 'center'; cx.textBaseline = 'alphabetic'; cx.fillStyle = '#fff';
+    const big = Math.round(Math.min(inner * 0.3, 52));
+    const azTxt = st.unit === 'mil' ? fmtAz(az) : Math.round(wrap(az)) % 360 + '°';
+    cx.font = '700 ' + big + 'px ui-monospace,"Roboto Mono","DejaVu Sans Mono",monospace';
+    cx.fillText(azTxt + ' ' + C16[Math.round(az / 22.5) % 16], ox, oy - inner * 0.36);
+    cx.font = '500 ' + Math.round(big * 0.36) + 'px system-ui,sans-serif'; cx.fillStyle = 'rgba(255,255,255,.85)';
+    cx.fillText(fmtAz(az) + ' · ' + TH8[Math.round(az / 45) % 8] + (st.decl ? ' (จริง)' : ''), ox, oy - inner * 0.2);
+    cx.fillText('เงย ' + fmtAng(r.el, true) + '   กลับ ' + fmtAz(az + 180) + '   เอียง ' + fmtRoll(r.roll), ox, oy - inner * 0.06);
+  }
+  cx.restore();
+}
 
 // ---------- UI ----------
-let warnTimer = 0;
+let toastTimer = 0;
 function showWarn(t) { const w = $('warn'); w.textContent = t; w.style.display = 'block'; }
 function hideWarn() { $('warn').style.display = 'none'; }
-function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(warnTimer); warnTimer = setTimeout(() => { e.style.display = 'none'; }, 1600); }
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => { e.style.display = 'none'; }, 1600); }
 
 let A = null, B = null;
 function cur() { if (hold && held) return held; return F ? reading(F, SX) : null; }
@@ -325,37 +400,27 @@ function renderAB() {
   const box = $('ab');
   if (!A && !B) { box.style.display = 'none'; return; }
   box.style.display = 'block';
-  let h = 'A: <b class="num">' + (A ? fmtAz(A.az) : '—') + '</b> &nbsp; B: <b class="num">' + (B ? fmtAz(B.az) : '—') + '</b>';
+  let h = 'A <b class="num">' + (A ? fmtAz(A.az) : '—') + '</b> &nbsp; B <b class="num">' + (B ? fmtAz(B.az) : '—') + '</b>';
   if (A && B) {
     const cw = wrap(B.az - A.az), small = cw > 180 ? 360 - cw : cw;
-    const dot = A.f[0] * B.f[0] + A.f[1] * B.f[1] + A.f[2] * B.f[2];
-    const sp = Math.acos(Math.max(-1, Math.min(1, dot))) / D;
-    h += '<br>มุมราบ A→B <b class="num">' + fmtAng(small) + '</b> (' + (cw <= 180 ? 'ตามเข็ม' : 'ทวนเข็ม') + ')'
-      + ' · มุมระหว่างแนวเล็ง <b class="num">' + fmtAng(sp) + '</b> · ต่างมุมเงย <b class="num">' + fmtAng(B.el - A.el, true) + '</b>';
+    const sp = Math.acos(Math.max(-1, Math.min(1, dot(A.f, B.f)))) / D;
+    h += '<br>มุมราบ <b class="num">' + fmtAng(small) + '</b> (' + (cw <= 180 ? 'ตามเข็ม' : 'ทวนเข็ม') + ')'
+      + ' · ระหว่างแนวเล็ง <b class="num">' + fmtAng(sp) + '</b> · ต่างมุมเงย <b class="num">' + fmtAng(B.el - A.el, true) + '</b>';
   }
   box.innerHTML = h;
 }
 
 function render() {
+  if (cv.clientWidth !== W || cv.clientHeight !== H) sizeHud();
+  cx.clearRect(0, 0, W, H);
   const r = cur();
-  if (r) {
-    $('az').textContent = fmtAz(r.az);
-    const i16 = Math.round(r.az / 22.5) % 16, i8 = Math.round(r.az / 45) % 8;
-    $('card').innerHTML = '<b>' + C16[i16] + '</b><span>' + TH8[i8] + '</span>';
-    $('el').textContent = fmtAng(r.el, true);
-    $('back').textContent = fmtAz(r.az + 180);
-    $('ref').textContent = st.decl ? 'เหนือจริง' : 'แม่เหล็ก';
-    const hz = $('hz');
-    hz.style.transform = 'rotate(' + r.roll.toFixed(2) + 'deg)';
-    hz.className = Math.abs(r.roll) < 1 ? 'lvl' : '';
-    $('roll').textContent = 'เอียงข้าง ' + (r.roll > 0 ? '+' : '') + r.roll.toFixed(1) + '°';
-    drawTape(r.az);
-    if (!hold) {
-      if (isApp && nativeAcc <= 1) showWarn('เข็มทิศต้องคาลิเบรต: หมุนเครื่องเป็นรูปเลข 8 ในอากาศ 3–4 รอบ');
-      else if (Math.abs(r.el) > 75) showWarn('กล้องชี้ขึ้นหรือลงชันเกินไป ค่าทิศจะไม่แม่น');
-      else if (Date.now() - lastEvt > 2000) showWarn('เซนเซอร์หยุดส่งค่า');
-      else hideWarn();
-    }
+  if (F) drawGuides(reading(F, SX));
+  drawDial(r);
+  if (r && !hold) {
+    if (isApp && nativeAcc <= 1) showWarn('เข็มทิศต้องคาลิเบรต: หมุนเครื่องเป็นรูปเลข 8 ในอากาศ 3–4 รอบ');
+    else if (Math.abs(r.el) > 75) showWarn('กล้องชี้ขึ้นหรือลงชันเกินไป ค่าทิศจะไม่แม่น');
+    else if (Date.now() - lastEvt > 2000) showWarn('เซนเซอร์หยุดส่งค่า');
+    else hideWarn();
   }
   requestAnimationFrame(render);
 }
@@ -363,8 +428,7 @@ function render() {
 function snap() { const r = cur(); return r ? { az: r.az, el: r.el, f: r.f.slice() } : null; }
 $('bA').onclick = () => { const s = snap(); if (!s) return; A = s; $('bA').classList.add('on'); renderAB(); toast('จำจุด A แล้ว'); };
 $('bB').onclick = () => { const s = snap(); if (!s) return; B = s; $('bB').classList.add('on'); renderAB(); toast('จำจุด B แล้ว'); };
-const clearAB = () => { A = B = null; $('bA').classList.remove('on'); $('bB').classList.remove('on'); renderAB(); };
-$('ab').onclick = clearAB;
+$('ab').onclick = () => { A = B = null; $('bA').classList.remove('on'); $('bB').classList.remove('on'); renderAB(); };
 $('bHold').onclick = () => {
   hold = !hold; held = hold && F ? reading(F, SX) : null;
   $('bHold').classList.toggle('on', hold); $('holdTag').style.display = hold ? 'block' : 'none';
@@ -402,13 +466,19 @@ $('bCopy').onclick = () => {
 
 function syncSettings() {
   $('uDeg').classList.toggle('on', st.unit === 'deg'); $('uMil').classList.toggle('on', st.unit === 'mil');
+  $('gOn').classList.toggle('on', st.guide); $('gOff').classList.toggle('on', !st.guide);
   document.querySelectorAll('[data-s]').forEach(b => b.classList.toggle('on', +b.getAttribute('data-s') === st.k));
-  $('decl').value = st.decl;
+  $('decl').value = st.decl; $('camH').value = st.camH; $('fov').value = st.fov > 0 ? st.fov : '';
+  $('fovNote').textContent = autoFov ? 'ค่าอัตโนมัติจากกล้องเครื่องนี้: ' + autoFov.toFixed(1) + '°' : 'ค่าอัตโนมัติ: 66° (ค่าทั่วไปของกล้องมือถือ)';
 }
 $('uDeg').onclick = () => { st.unit = 'deg'; saveSet(); syncSettings(); renderRecs(); renderAB(); };
 $('uMil').onclick = () => { st.unit = 'mil'; saveSet(); syncSettings(); renderRecs(); renderAB(); };
+$('gOn').onclick = () => { st.guide = true; saveSet(); syncSettings(); };
+$('gOff').onclick = () => { st.guide = false; saveSet(); syncSettings(); };
 document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { st.k = +b.getAttribute('data-s'); saveSet(); syncSettings(); });
 $('decl').addEventListener('input', () => { const v = parseFloat($('decl').value); st.decl = isFinite(v) ? Math.max(-90, Math.min(90, v)) : 0; saveSet(); });
+$('camH').addEventListener('input', () => { const v = parseFloat($('camH').value); if (isFinite(v) && v > 0.1) { st.camH = Math.min(v, 50); saveSet(); } });
+$('fov').addEventListener('input', () => { const v = parseFloat($('fov').value); st.fov = isFinite(v) && v >= 10 && v <= 150 ? v : 0; saveSet(); });
 $('bMenu').onclick = () => { renderRecs(); syncSettings(); $('menu').classList.add('open'); };
 $('bClose').onclick = () => $('menu').classList.remove('open');
 $('menu').addEventListener('click', e => { if (e.target === $('menu')) $('menu').classList.remove('open'); });
@@ -419,9 +489,11 @@ async function keepAwake() { try { if (navigator.wakeLock) wake = await navigato
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && $('start').style.display === 'none') keepAwake(); });
 
 $('bStart').onclick = async () => {
-  if (!isApp) try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) {}
-  try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('portrait'); } catch (e) {}
-  try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+  if (!isApp) {
+    try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) {}
+    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('portrait'); } catch (e) {}
+    try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) {}
+  }
   $('start').style.display = 'none';
   keepAwake();
   startSensors();
